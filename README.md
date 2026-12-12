@@ -45,7 +45,7 @@ python -m flask --app app create-admin admin@example.edu
 python -m flask --app app promote-admin existing@example.edu
 ```
 
-GitHub Actions runs the same tests on pushes and pull requests. The AI provider is mocked in tests; no real Gemini credentials are needed. The Stage 1 run passed dependency installation and the test suite. A live Gemini request still requires a user-provided key and has not been run.
+GitHub Actions runs the same tests and migration checks on pushes and pull requests. The AI provider is mocked in tests; no real Gemini credentials are needed. The Stage 2 run passed dependency installation, migration upgrade and consistency checks, and the Python test suite. A live Gemini request still requires a user-provided key and has not been run.
 
 ## Included capabilities
 

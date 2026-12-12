@@ -4,7 +4,7 @@
 
 - [x] Stage 0 — Inspect source, seed project, record baseline, commit and verify remote push.
 - [x] Stage 1 — Application foundation, configuration, logging, validation, and current Gemini SDK.
-- [~] Stage 2 — Accounts, database migrations, and persistent owned conversations (implementation pushed; CI verification in progress).
+- [x] Stage 2 — Accounts, database migrations, and persistent owned conversations (implementation and verification pushed).
 - [ ] Stage 3 — Private persistent multi-document management and scoped image attachments.
 - [ ] Stage 4 — Page-aware PDF parsing, improved layout extraction, and citations.
 - [ ] Stage 5 — Durable hybrid semantic and lexical retrieval with ownership filters.
@@ -31,10 +31,11 @@
 - Stage 1 commit `ddb916bb5a096ab1684e9de2ac46a7c26ab76383` was pushed to `main`; `git ls-remote origin refs/heads/main` matched local `HEAD`.
 - Remaining foundation gap: the existing browser conversation history is not authoritative or persistent. Stage 2 adds account-owned conversations and messages.
 
-## Stage 2 — Accounts and persistent chat (in progress)
+## Stage 2 — Accounts and persistent chat (2026-12-12)
 
 - Added email/password registration and login, scrypt password hashes, short-lived signed sessions, CSRF protection for forms and state-changing APIs, and per-IP login/registration throttling. Production configuration rejects the in-memory limiter and requires shared rate-limit storage.
 - Added SQLite-by-default and configurable PostgreSQL connections, Flask-SQLAlchemy models, Flask-Migrate/Alembic migration scripts, and interactive CLI commands to create or promote administrators without a default password.
 - Added owner-filtered conversation create/list/reopen/delete APIs. Chat and PDF study requests now save messages to the account-owned conversation; the backend ignores client-supplied conversation history and checks ownership of every supplied conversation ID. Existing temporary attachment state is now keyed by the authenticated account and cleared on sign-out; Stage 3 replaces it with durable files.
 - Added sign-in/registration screens and CSRF headers for existing AJAX actions.
-- Local checks: `git diff --check`, JavaScript syntax validation, and FAQ/manifest JSON parsing passed. Python is not installed in this Windows workspace, so the new auth, isolation, migration, and persistence tests are pending the GitHub Actions run. Tests mock the AI provider and need no Gemini API key.
+- Verification: GitHub Actions `baseline-checks`, run 7 for `00681de200c097c66408acf543b6592248d6c848`, passed dependency installation, migration upgrade, migration consistency check, and `python tests/test_core_logic.py`. Two test assertion issues were fixed in subsequent commits before this passing run. Tests mock the AI provider and need no Gemini API key. Local `git diff --check` and JavaScript syntax validation also passed; Python is unavailable locally.
+- Stage 2 implementation was pushed to `main` in `6dee907cbc964f5cd21f54eafccd2ea8ebdb9352`; follow-up test-fix commits `427b6d028a1d7d0e2ef8dc2093f63891edac218e` and `00681de200c097c66408acf543b6592248d6c848` were pushed and verified with `git ls-remote origin refs/heads/main`.
