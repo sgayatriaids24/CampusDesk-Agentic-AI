@@ -53,9 +53,11 @@ def add_user(app, email):
 def authenticated_client(app, email="student@example.edu"):
     user_id = add_user(app, email)
     client = app.test_client()
-    with client.session_transaction() as session:
-        session["_user_id"] = user_id
-        session["_fresh"] = True
+    response = client.post("/auth/login", data={
+        "email": email,
+        "password": "a secure test password",
+    })
+    assert response.status_code == 302
     return client, user_id
 
 
@@ -225,10 +227,12 @@ def test_history_survives_app_restart_with_same_database():
         client2 = app2.test_client()
         with app2.app_context():
             user = db.session.scalar(db.select(User).where(User.email == "student@example.edu"))
-            user_id = user.id
-        with client2.session_transaction() as session:
-            session["_user_id"] = user_id
-            session["_fresh"] = True
+            assert user is not None
+        response = client2.post("/auth/login", data={
+            "email": "student@example.edu",
+            "password": "a secure test password",
+        })
+        assert response.status_code == 302
         restored = client2.get(f"/api/conversations/{conversation_id}").get_json()["conversation"]
         assert [message["content"] for message in restored["messages"]] == [
             "saved question", "mock response: saved question"
