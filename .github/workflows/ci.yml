@@ -16,4 +16,6 @@ jobs:
           python-version: '3.12'
           cache: pip
       - run: python -m pip install -r requirements.txt
+      - run: python -m flask --app app db upgrade
+      - run: python -m flask --app app db check
       - run: python tests/test_core_logic.py

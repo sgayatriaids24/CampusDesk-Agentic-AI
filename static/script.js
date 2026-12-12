@@ -42,6 +42,16 @@ const sidebar =
 
 
 let conversationHistory = [];
+let activeConversationId = null;
+
+const csrfToken =
+  document.querySelector('meta[name="csrf-token"]')?.content || '';
+
+function secureFetch(url, options = {}) {
+  const headers = new Headers(options.headers || {});
+  headers.set('X-CSRFToken', csrfToken);
+  return fetch(url, { ...options, headers });
+}
 
 
 // ---------------------------------------------------------------------
@@ -413,7 +423,7 @@ form.addEventListener(
     try {
 
       const res =
-        await fetch(
+        await secureFetch(
           '/chat',
           {
             method: 'POST',
@@ -428,8 +438,8 @@ form.addEventListener(
               message:
                 question,
 
-              history:
-                conversationHistory
+              conversation_id:
+                activeConversationId
 
             })
 
@@ -446,6 +456,8 @@ form.addEventListener(
 
       const data =
         await res.json();
+
+      activeConversationId = data.conversation_id;
 
 
       typingRow.remove();
@@ -656,7 +668,7 @@ pdfUpload.addEventListener(
     try {
 
       const res =
-        await fetch(
+        await secureFetch(
           '/upload',
           {
             method: 'POST',
@@ -766,7 +778,7 @@ imageUpload.addEventListener(
     try {
 
       const res =
-        await fetch(
+        await secureFetch(
           '/upload-image',
           {
             method: 'POST',
@@ -940,7 +952,7 @@ pdfActionButtons.forEach(
         try {
 
           const res =
-            await fetch(
+            await secureFetch(
               '/pdf-action',
               {
                 method: 'POST',
@@ -951,7 +963,8 @@ pdfActionButtons.forEach(
                 },
 
                 body: JSON.stringify({
-                  action: action
+                  action: action,
+                  conversation_id: activeConversationId
                 })
 
               }
@@ -969,6 +982,8 @@ pdfActionButtons.forEach(
 
           const data =
             await res.json();
+
+          activeConversationId = data.conversation_id || activeConversationId;
 
 
           typingRow.remove();

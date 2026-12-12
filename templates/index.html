@@ -4,6 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
 
   <title>CampusDesk AI — Student Support</title>
 
@@ -117,6 +118,14 @@
         >
           🌙
         </button>
+
+        <div class="account-tools">
+          <span class="account-email">{{ email }}</span>
+          <form method="post" action="{{ url_for('auth.logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="sign-out" type="submit">Sign out</button>
+          </form>
+        </div>
 
       </header>
 

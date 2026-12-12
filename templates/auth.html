@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2f5d50">
+  <title>{{ 'Create account' if page == 'register' else 'Sign in' }} · CampusDesk AI</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="auth-page">
+  <main class="auth-card" aria-labelledby="auth-title">
+    <p class="eyebrow">Student Support · AI Assisted</p>
+    <h1 id="auth-title">{{ 'Create your account' if page == 'register' else 'Welcome back' }}</h1>
+    <p class="auth-intro">Your conversations are saved privately to your account.</p>
+    {% if error %}<p class="auth-error" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" action="{{ url_for('auth.register' if page == 'register' else 'auth.login') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="email" maxlength="320" required>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="{{ 'new-password' if page == 'register' else 'current-password' }}" minlength="{{ 12 if page == 'register' else 1 }}" maxlength="256" required>
+      {% if page == 'register' %}
+        <label for="confirm-password">Confirm password</label>
+        <input id="confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required>
+        <p class="auth-hint">Use at least 12 characters.</p>
+      {% endif %}
+      <button class="auth-submit" type="submit">{{ 'Create account' if page == 'register' else 'Sign in' }}</button>
+    </form>
+    <p class="auth-switch">
+      {% if page == 'register' %}Already have an account? <a href="{{ url_for('auth.login') }}">Sign in</a>
+      {% else %}New to CampusDesk? <a href="{{ url_for('auth.register') }}">Create an account</a>{% endif %}
+    </p>
+    <p class="auth-sample-note">CampusDesk's bundled FAQ contains sample content and is not verified campus policy.</p>
+  </main>
+</body>
+</html>
