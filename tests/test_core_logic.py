@@ -1,89 +1,99 @@
-"""
-Basic tests for CampusDesk AI's core logic (chunking, FAQ loading, retrieval).
+"""Baseline unit and HTTP smoke tests; no live Gemini credentials are used."""
 
-Run with:
-    python -m pytest tests/
-or simply:
-    python tests/test_core_logic.py
-"""
+from __future__ import annotations
 
 import os
 import sys
-import json
 
-# Allow importing from the project root
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from campusdesk import create_app
+from campusdesk.services.documents import chunk_text, retrieve_relevant_chunks
+from campusdesk.services.faq import load_faq
 
-def chunk_text(text, chunk_size=500, overlap=50):
-    """Mirrors the chunk_text function in app.py (duplicated here so tests
-    don't require a live GEMINI_API_KEY to import app.py)."""
-    words = text.split()
-    chunks = []
-    start = 0
-    while start < len(words):
-        end = start + chunk_size
-        chunk = " ".join(words[start:end])
-        chunks.append(chunk)
-        start += chunk_size - overlap
-    return chunks
+
+class FakeProvider:
+    def generate(self, system_instruction, user_message, image=None):
+        return f"mock response: {user_message}"
 
 
 def test_faq_json_is_valid():
-    """The FAQ knowledge base should load as valid JSON with the expected shape."""
-    with open("data/faq.json", "r") as f:
-        data = json.load(f)
-
-    assert isinstance(data, list), "faq.json should contain a list"
-    assert len(data) > 0, "faq.json should not be empty"
-
-    for item in data:
-        assert "question" in item, "Each FAQ entry needs a 'question' field"
-        assert "answer" in item, "Each FAQ entry needs an 'answer' field"
-
-    print("test_faq_json_is_valid: PASSED")
+    app = create_app("test")
+    entries = load_faq(app.config["FAQ_PATH"])
+    assert entries
+    assert all(item.get("question") and item.get("answer") for item in entries)
+    assert app.test_client().get("/").status_code == 200
 
 
 def test_chunking_covers_all_text():
-    """Chunking should not drop any words from the original text."""
-    text = " ".join([f"word{i}" for i in range(100)])
+    text = " ".join(f"word{i}" for i in range(100))
     chunks = chunk_text(text, chunk_size=30, overlap=5)
-
-    assert len(chunks) > 1, "A 100-word text with chunk_size=30 should split into multiple chunks"
-    # First chunk should start with the first word
+    assert len(chunks) > 1
     assert chunks[0].startswith("word0")
-    # Last chunk should end with the last word
     assert chunks[-1].endswith("word99")
 
-    print("test_chunking_covers_all_text: PASSED")
+
+def test_chunking_handles_short_and_empty_text():
+    assert chunk_text("This is a short sentence.") == ["This is a short sentence."]
+    assert chunk_text("") == []
 
 
-def test_chunking_handles_short_text():
-    """Text shorter than chunk_size should still produce exactly one chunk."""
-    text = "This is a short sentence."
-    chunks = chunk_text(text, chunk_size=500, overlap=50)
-
-    assert len(chunks) == 1, "Short text should produce exactly one chunk"
-    assert chunks[0] == text
-
-    print("test_chunking_handles_short_text: PASSED")
+def test_chunking_rejects_invalid_settings():
+    try:
+        chunk_text("words", chunk_size=3, overlap=3)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("overlap must be smaller than chunk size")
 
 
-def test_chunking_handles_empty_text():
-    """Empty text should not crash the chunker."""
-    chunks = chunk_text("", chunk_size=500, overlap=50)
-    assert chunks == [] or chunks == [""]
+def test_retrieval_is_lexical_and_empty_safe():
+    chunks = ["library book borrowing rules", "exam timetable and dates"]
+    assert retrieve_relevant_chunks("library borrowing", chunks)[0] == chunks[0]
+    assert retrieve_relevant_chunks("", chunks) == []
+    assert retrieve_relevant_chunks("anything", []) == []
 
-    print("test_chunking_handles_empty_text: PASSED")
+
+def test_chat_works_with_mock_provider_without_a_key():
+    app = create_app("test", {"GEMINI_API_KEY": None})
+    app.extensions["ai_provider"] = FakeProvider()
+    response = app.test_client().post("/chat", json={"message": "hello"})
+    assert response.status_code == 200
+    assert response.get_json()["reply"] == "mock response: hello"
+
+
+def test_disabled_provider_returns_safe_error():
+    app = create_app("test", {"GEMINI_API_KEY": None})
+    response = app.test_client().post("/chat", json={"message": "hello"})
+    assert response.status_code == 503
+    body = response.get_json()
+    assert body["error"]["code"] == "provider_not_configured"
+    assert "GEMINI_API_KEY" in body["error"]["message"]
+
+
+def test_chat_validates_request_shape_and_length():
+    client = create_app("test", {"GEMINI_API_KEY": None}).test_client()
+    assert client.post("/chat", data="no json").status_code == 400
+    assert client.post("/chat", json={"message": "  "}).status_code == 400
+    assert client.post("/chat", json={"message": "x" * 4001}).status_code == 413
+
+
+def test_attachment_registry_separates_session_keys():
+    app = create_app("test", {"GEMINI_API_KEY": None})
+    registry = app.extensions["attachments"]
+    from campusdesk.services.attachments import DocumentAttachment
+
+    registry.set_document("session-a", DocumentAttachment("a.pdf", "private A", ["private A"], 1))
+    assert registry.get_document("session-b") is None
+    assert registry.get_document("session-a").text == "private A"
 
 
 if __name__ == "__main__":
-    # Change to project root so relative paths (data/faq.json) resolve correctly
-    os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import inspect
 
-    test_faq_json_is_valid()
-    test_chunking_covers_all_text()
-    test_chunking_handles_short_text()
-    test_chunking_handles_empty_text()
+    tests = [value for name, value in globals().items() if name.startswith("test_") and inspect.isfunction(value)]
+    for test in tests:
+        test()
+        print(f"{test.__name__}: PASSED")
+    print(f"\nAll {len(tests)} tests passed!")
 
-    print("\nAll tests passed!")
