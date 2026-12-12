@@ -1013,6 +1013,48 @@ button:focus-visible {
   color: #7c858d;
 }
 
+.document-manager {
+  display: grid;
+  gap: 7px;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--line, #dfe5e1);
+  border-radius: 10px;
+  color: var(--ink, #26332f);
+}
+.document-manager h2 { margin: 0; font-size: 14px; }
+.document-manager label { font-size: 12px; font-weight: 600; }
+.document-manager select {
+  min-height: 38px;
+  padding: 7px 9px;
+  border: 1px solid var(--line, #cbd5cf);
+  border-radius: 7px;
+  background: var(--surface, #fff);
+  color: inherit;
+  font: inherit;
+}
+.document-manager select:focus-visible, .document-control:focus-visible {
+  outline: 3px solid #4b8874;
+  outline-offset: 2px;
+}
+.document-details { margin: 0; color: var(--muted, #68736f); font-size: 12px; line-height: 1.45; }
+.document-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.document-control {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--line, #cbd5cf);
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.document-control[hidden] { display: none; }
+
 [data-theme="dark"] .pdf-action small {
   color: #9aa2ab;
 }

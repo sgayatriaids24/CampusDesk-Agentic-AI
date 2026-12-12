@@ -7,10 +7,17 @@ from flask_login import current_user, login_required
 from sqlalchemy import desc, select
 
 from campusdesk.extensions import db
-from campusdesk.models import Conversation, Message
+from campusdesk.models import Conversation, ImageAttachment, Message
+from campusdesk.services.private_storage import remove_private_file
 
 
 conversations_bp = Blueprint("conversations", __name__, url_prefix="/api/conversations")
+
+
+@conversations_bp.after_request
+def disable_private_response_caching(response):
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 def _serialize_message(message: Message) -> dict:
@@ -84,6 +91,12 @@ def delete_conversation(conversation_id: str):
     )
     if conversation is None:
         return jsonify(error={"code": "not_found", "message": "Conversation not found."}), 404
+    image_names = db.session.scalars(select(ImageAttachment.storage_name).where(
+        ImageAttachment.owner_id == current_user.get_id(),
+        ImageAttachment.conversation_id == conversation.id,
+    )).all()
     db.session.delete(conversation)
     db.session.commit()
+    for storage_name in image_names:
+        remove_private_file("images", storage_name)
     return jsonify(success=True)

@@ -15,6 +15,7 @@ class BaseConfig:
     MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", str(16 * 1024 * 1024)))
     MAX_PDF_PAGES = int(os.getenv("MAX_PDF_PAGES", "250"))
     MAX_IMAGE_SIZE = int(os.getenv("MAX_IMAGE_SIZE", str(8 * 1024 * 1024)))
+    DOCUMENT_STORAGE_PATH = os.getenv("DOCUMENT_STORAGE_PATH")
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
     DATABASE_URL = os.getenv("DATABASE_URL")
     RATELIMIT_STORAGE_URI = os.getenv("RATELIMIT_STORAGE_URI", "memory://")

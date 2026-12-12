@@ -5,7 +5,7 @@
 - [x] Stage 0 — Inspect source, seed project, record baseline, commit and verify remote push.
 - [x] Stage 1 — Application foundation, configuration, logging, validation, and current Gemini SDK.
 - [x] Stage 2 — Accounts, database migrations, and persistent owned conversations (implementation and verification pushed).
-- [ ] Stage 3 — Private persistent multi-document management and scoped image attachments.
+- [ ] Stage 3 — Private persistent multi-document management and scoped image attachments (implementation complete; verification pending).
 - [ ] Stage 4 — Page-aware PDF parsing, improved layout extraction, and citations.
 - [ ] Stage 5 — Durable hybrid semantic and lexical retrieval with ownership filters.
 - [ ] Stage 6 — Bounded read-only tool orchestration with grounded answers.
@@ -39,3 +39,13 @@
 - Added sign-in/registration screens and CSRF headers for existing AJAX actions.
 - Verification: GitHub Actions `baseline-checks`, run 7 for `00681de200c097c66408acf543b6592248d6c848`, passed dependency installation, migration upgrade, migration consistency check, and `python tests/test_core_logic.py`. Two test assertion issues were fixed in subsequent commits before this passing run. Tests mock the AI provider and need no Gemini API key. Local `git diff --check` and JavaScript syntax validation also passed; Python is unavailable locally.
 - Stage 2 implementation was pushed to `main` in `6dee907cbc964f5cd21f54eafccd2ea8ebdb9352`; follow-up test-fix commits `427b6d028a1d7d0e2ef8dc2093f63891edac218e` and `00681de200c097c66408acf543b6592248d6c848` were pushed and verified with `git ls-remote origin refs/heads/main`.
+
+## Stage 3 — Private persistent documents (in progress)
+
+- Replaced the app-wide in-memory attachment registry with database-owned PDF metadata and chunks, private generated filenames, configurable storage outside `static/`, and persistent extracted text for existing study actions. Each account can upload multiple PDFs; identical content is rejected per account, and failed parsing or database writes do not leave a usable partial record.
+- Added authenticated, ownership-filtered document list, detail, download, deletion, chat retrieval, and PDF study-action routes. Browser-supplied document IDs are always resolved against the signed-in account. Image bytes are stored privately and linked to an authenticated session and optional conversation; successful analysis and sign-out clean up the pending attachment.
+- Added a PDF library to the existing chat screen with selection, page/size status, download, and deletion. Chat retrieval and study buttons use the selected owned document.
+- Added migration `0002_private_documents` and tests for per-account isolation, persistent storage across app restarts, duplicate/invalid uploads, deletion cleanup, private image analysis, and owner-scoped study actions.
+- Updated the sample environment and setup documentation with the private storage path and durable-volume/backup requirements.
+- Checks pending: local `git diff --check` and JavaScript syntax; GitHub Actions migration upgrade/consistency plus the full mocked-provider Python test suite. Python is unavailable locally in this workspace.
+- Stage 4 limitations remain: extraction is not yet page-attributed, citations are not yet returned, OCR is unavailable, and parsing is not yet table-aware.

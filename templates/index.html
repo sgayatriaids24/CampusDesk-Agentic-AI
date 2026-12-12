@@ -241,11 +241,24 @@
           PDF or image is optional
         </div>
 
+        <section class="document-manager" aria-labelledby="document-manager-title">
+          <h2 id="document-manager-title">Your PDF library</h2>
+          <label for="document-select">Selected PDF</label>
+          <select id="document-select" aria-describedby="document-details">
+            <option value="">Loading your PDFs…</option>
+          </select>
+          <p id="document-details" class="document-details" aria-live="polite">Upload a text PDF to add it to your private library.</p>
+          <div class="document-controls">
+            <a id="document-download" class="document-control" hidden>Download</a>
+            <button id="document-delete" class="document-control" type="button" hidden>Delete selected PDF</button>
+          </div>
+        </section>
+
 
         <!-- =====================================================
              SMART PDF ACTIONS
 
-             Hidden until a PDF is successfully uploaded.
+             Hidden until a PDF is selected.
              ===================================================== -->
 
         <div
@@ -255,7 +268,7 @@
         >
 
           <div class="pdf-actions-title">
-            What would you like to do with this PDF?
+            What would you like to do with the selected PDF?
           </div>
 
 

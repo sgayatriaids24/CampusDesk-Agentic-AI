@@ -6,15 +6,16 @@ import os
 import re
 import sys
 import tempfile
+from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from campusdesk import create_app
 from campusdesk.extensions import db
-from campusdesk.models import Conversation, Message, User
-from campusdesk.services.attachments import DocumentAttachment
-from campusdesk.services.documents import chunk_text, retrieve_relevant_chunks
+from campusdesk.models import Conversation, Document, ImageAttachment, Message, User
+from campusdesk.services.documents import ParsedPDF, chunk_text, retrieve_relevant_chunks
 from campusdesk.services.faq import load_faq
 
 
@@ -143,19 +144,99 @@ def test_conversation_owner_is_checked_on_read_delete_and_chat():
         assert conversation.owner_id == owner_a
 
 
-def test_pdf_attachment_state_is_account_scoped():
-    app = make_app()
-    client_a, owner_a = authenticated_client(app, "a@example.edu")
-    client_b, _ = authenticated_client(app, "b@example.edu")
-    app.extensions["attachments"].set_document(
-        owner_a,
-        DocumentAttachment("private.pdf", "private study notes", ["private study notes"], 1),
-    )
-    assert client_b.post("/pdf-action", json={"action": "summarize"}).status_code == 400
-    app.extensions["ai_provider"] = FakeProvider()
-    own_result = client_a.post("/pdf-action", json={"action": "summarize"})
-    assert own_result.status_code == 200
-    assert "conversation_id" in own_result.get_json()
+def test_documents_persist_privately_and_are_owner_filtered():
+    with tempfile.TemporaryDirectory() as folder:
+        db_path = Path(folder, "documents.sqlite3").as_posix()
+        storage = Path(folder, "private").as_posix()
+        app = make_app({"SQLALCHEMY_DATABASE_URI": f"sqlite:///{db_path}", "DOCUMENT_STORAGE_PATH": storage})
+        client_a, owner_a = authenticated_client(app, "a@example.edu")
+        client_b, _ = authenticated_client(app, "b@example.edu")
+        fake_pdf = b"%PDF-1.4\nsynthetic document"
+        parsed = ParsedPDF("private study notes about biology", ["private study notes about biology"], 1)
+        with patch("campusdesk.routes.parse_pdf", return_value=parsed):
+            response = client_a.post("/upload", data={"file": (BytesIO(fake_pdf), "private.pdf")}, content_type="multipart/form-data")
+        assert response.status_code == 201
+        document_id = response.get_json()["document"]["id"]
+        assert client_a.get("/api/documents").get_json()["documents"][0]["filename"] == "private.pdf"
+        assert client_b.get("/api/documents").get_json()["documents"] == []
+        assert client_b.get(f"/api/documents/{document_id}").status_code == 404
+        assert client_b.get(f"/api/documents/{document_id}/download").status_code == 404
+        assert client_b.delete(f"/api/documents/{document_id}").status_code == 404
+        assert client_b.post("/chat", json={"message": "private?", "document_id": document_id}).status_code == 404
+        assert client_b.post("/pdf-action", json={"action": "summarize", "document_id": document_id}).status_code == 404
+        stored = Path(storage, "documents")
+        saved_file = next(stored.iterdir())
+        assert saved_file.read_bytes() == fake_pdf
+        assert "static" not in str(saved_file).lower()
+
+        with app.app_context():
+            db.session.remove()
+        restarted = make_app({"SQLALCHEMY_DATABASE_URI": f"sqlite:///{db_path}", "DOCUMENT_STORAGE_PATH": storage})
+        restored_client = restarted.test_client()
+        assert restored_client.post("/auth/login", data={"email": "a@example.edu", "password": "a secure test password"}).status_code == 302
+        assert restored_client.get(f"/api/documents/{document_id}/download").data == fake_pdf
+        provider = FakeProvider()
+        restarted.extensions["ai_provider"] = provider
+        result = restored_client.post("/pdf-action", json={"action": "summarize", "document_id": document_id})
+        assert result.status_code == 200
+        assert "private study notes" in provider.calls[0][0]
+        assert result.get_json()["conversation_id"]
+        with restarted.app_context():
+            document = db.session.scalar(db.select(Document).where(Document.owner_id == owner_a))
+            assert document is not None and document.extraction_status == "ready"
+            assert [chunk.content for chunk in document.chunks] == ["private study notes about biology"]
+
+
+def test_pdf_upload_rejects_empty_invalid_and_duplicates_and_delete_cleans_storage():
+    with tempfile.TemporaryDirectory() as folder:
+        storage = Path(folder, "private").as_posix()
+        app = make_app({"DOCUMENT_STORAGE_PATH": storage})
+        client, _ = authenticated_client(app)
+        assert client.post("/upload", data={"file": (BytesIO(b""), "empty.pdf")}, content_type="multipart/form-data").status_code == 422
+        assert client.post("/upload", data={"file": (BytesIO(b"not a pdf"), "fake.pdf")}, content_type="multipart/form-data").status_code == 415
+        data = b"%PDF-1.4\nsynthetic duplicate"
+        with patch("campusdesk.routes.parse_pdf", return_value=ParsedPDF("notes", ["notes"], 1)):
+            first = client.post("/upload", data={"file": (BytesIO(data), "lecture.pdf")}, content_type="multipart/form-data")
+            assert first.status_code == 201
+            duplicate = client.post("/upload", data={"file": (BytesIO(data), "lecture-copy.pdf")}, content_type="multipart/form-data")
+        assert duplicate.status_code == 409
+        assert duplicate.get_json()["error"]["code"] == "duplicate_document"
+        document_id = first.get_json()["document"]["id"]
+        saved = next(Path(storage, "documents").iterdir())
+        assert client.delete(f"/api/documents/{document_id}").status_code == 200
+        assert not saved.exists()
+        with app.app_context():
+            assert db.session.scalar(db.select(Document.id)) is None
+
+
+def test_image_attachment_is_private_scoped_and_removed_after_chat():
+    with tempfile.TemporaryDirectory() as folder:
+        storage = Path(folder, "private").as_posix()
+        app = make_app({"DOCUMENT_STORAGE_PATH": storage})
+        client, owner = authenticated_client(app, "image-owner@example.edu")
+        other, _ = authenticated_client(app, "image-other@example.edu")
+        provider = FakeProvider()
+        app.extensions["ai_provider"] = provider
+        png = b"\x89PNG\r\n\x1a\nsynthetic-test-image"
+        with patch("campusdesk.routes.Image.open") as image_open:
+            image_open.return_value.format = "PNG"
+            upload = client.post("/upload-image", data={"file": (BytesIO(png), "diagram.png")}, content_type="multipart/form-data")
+        assert upload.status_code == 200
+        with app.app_context():
+            record = db.session.scalar(db.select(ImageAttachment).where(ImageAttachment.owner_id == owner))
+            assert record is not None
+            image_path = Path(storage, "images", record.storage_name)
+            assert image_path.is_file()
+            assert str(image_path).lower().find("static") == -1
+        # A different authenticated account has no session pointer and cannot retrieve the pending image.
+        assert other.post("/chat", json={"message": "analyze this"}).status_code == 200
+        assert provider.calls[-1][2] is None
+        response = client.post("/chat", json={"message": "describe the diagram"})
+        assert response.status_code == 200
+        assert provider.calls[-1][2] == (png, "image/png")
+        assert not image_path.exists()
+        with app.app_context():
+            assert db.session.scalar(db.select(ImageAttachment.id).where(ImageAttachment.owner_id == owner)) is None
 
 
 def test_conversation_list_delete_and_cascade():

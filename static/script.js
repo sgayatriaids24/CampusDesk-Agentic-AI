@@ -26,6 +26,10 @@ const pdfUpload = document.getElementById('pdf-upload');
 const imageUpload = document.getElementById('image-upload');
 
 const uploadStatus = document.getElementById('upload-status');
+const documentSelect = document.getElementById('document-select');
+const documentDetails = document.getElementById('document-details');
+const documentDownload = document.getElementById('document-download');
+const documentDelete = document.getElementById('document-delete');
 
 const pdfActions = document.getElementById('pdf-actions');
 const pdfActionButtons =
@@ -43,6 +47,7 @@ const sidebar =
 
 let conversationHistory = [];
 let activeConversationId = null;
+let selectedDocumentId = null;
 
 const csrfToken =
   document.querySelector('meta[name="csrf-token"]')?.content || '';
@@ -52,6 +57,83 @@ function secureFetch(url, options = {}) {
   headers.set('X-CSRFToken', csrfToken);
   return fetch(url, { ...options, headers });
 }
+
+async function loadDocuments(preferredId = selectedDocumentId) {
+  try {
+    const response = await secureFetch('/api/documents');
+    if (!response.ok) throw new Error('Could not load your PDF library');
+    const data = await response.json();
+    const documents = data.documents || [];
+    documentSelect.replaceChildren();
+
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = documents.length ? 'Select a PDF…' : 'No PDFs uploaded yet';
+    documentSelect.append(placeholder);
+
+    for (const item of documents) {
+      const option = document.createElement('option');
+      option.value = item.id;
+      option.textContent = item.filename;
+      documentSelect.append(option);
+    }
+
+    const selected = documents.find((item) => item.id === preferredId) || documents[0] || null;
+    selectedDocumentId = selected?.id || null;
+    documentSelect.value = selectedDocumentId || '';
+    showDocument(selected);
+  } catch (error) {
+    documentDetails.textContent = 'Your PDF library could not be loaded. Refresh to try again.';
+    console.error(error);
+  }
+}
+
+function showDocument(document) {
+  selectedDocumentId = document?.id || null;
+  pdfActions.hidden = !selectedDocumentId;
+  documentDownload.hidden = !selectedDocumentId;
+  documentDelete.hidden = !selectedDocumentId;
+  if (!document) {
+    documentDetails.textContent = 'Upload a text PDF to add it to your private library.';
+    documentDownload.removeAttribute('href');
+    return;
+  }
+  const size = `${Math.max(1, Math.round(document.size_bytes / 1024))} KB`;
+  documentDetails.textContent = `${document.page_count} page${document.page_count === 1 ? '' : 's'} · ${size} · Ready for chat and study actions`;
+  documentDownload.href = `/api/documents/${encodeURIComponent(document.id)}/download`;
+}
+
+documentSelect.addEventListener('change', () => {
+  const selected = Array.from(documentSelect.options).find((option) => option.value === documentSelect.value);
+  if (!selected?.value) {
+    showDocument(null);
+    return;
+  }
+  documentDetails.textContent = 'Loading PDF details…';
+  secureFetch(`/api/documents/${encodeURIComponent(selected.value)}`)
+    .then((response) => response.ok ? response.json() : Promise.reject(new Error('Could not inspect this PDF')))
+    .then((data) => showDocument(data.document))
+    .catch(() => { documentDetails.textContent = 'This PDF could not be opened. Refresh your library and try again.'; });
+});
+
+documentDelete.addEventListener('click', async () => {
+  if (!selectedDocumentId) return;
+  documentDelete.disabled = true;
+  try {
+    const response = await secureFetch(`/api/documents/${encodeURIComponent(selectedDocumentId)}`, { method: 'DELETE' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message || 'PDF deletion failed');
+    uploadStatus.textContent = 'PDF deleted from your library.';
+    selectedDocumentId = null;
+    await loadDocuments(null);
+  } catch (error) {
+    uploadStatus.textContent = error.message || 'PDF deletion failed. Please try again.';
+  } finally {
+    documentDelete.disabled = false;
+  }
+});
+
+loadDocuments();
 
 
 // ---------------------------------------------------------------------
@@ -439,7 +521,10 @@ form.addEventListener(
                 question,
 
               conversation_id:
-                activeConversationId
+                activeConversationId,
+
+              document_id:
+                selectedDocumentId
 
             })
 
@@ -678,11 +763,8 @@ pdfUpload.addEventListener(
 
 
       if (!res.ok) {
-
-        throw new Error(
-          'PDF upload failed'
-        );
-
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error?.message || 'PDF upload failed');
       }
 
 
@@ -693,7 +775,7 @@ pdfUpload.addEventListener(
       if (data.success) {
 
         uploadStatus.textContent =
-          `✓ ${data.filename} — PDF ready`;
+          `✓ ${data.document.filename} — PDF ready`;
 
 
         const pdfLabel =
@@ -711,12 +793,7 @@ pdfUpload.addEventListener(
         }
 
 
-        // -----------------------------------------------------------
-        // SHOW SMART PDF ACTIONS
-        // -----------------------------------------------------------
-
-        pdfActions.hidden =
-          false;
+        await loadDocuments(data.document.id);
 
 
       } else {
@@ -732,7 +809,7 @@ pdfUpload.addEventListener(
 
 
       uploadStatus.textContent =
-        'PDF upload failed. Please try again.';
+        err.message || 'PDF upload failed. Please try again.';
 
     }
 
@@ -788,11 +865,8 @@ imageUpload.addEventListener(
 
 
       if (!res.ok) {
-
-        throw new Error(
-          'Image upload failed'
-        );
-
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error?.message || 'Image upload failed');
       }
 
 
@@ -833,7 +907,7 @@ imageUpload.addEventListener(
 
 
       uploadStatus.textContent =
-        'Image upload failed. Please try again.';
+        err.message || 'Image upload failed. Please try again.';
 
     }
 
@@ -964,7 +1038,8 @@ pdfActionButtons.forEach(
 
                 body: JSON.stringify({
                   action: action,
-                  conversation_id: activeConversationId
+                  conversation_id: activeConversationId,
+                  document_id: selectedDocumentId
                 })
 
               }

@@ -16,7 +16,6 @@ from campusdesk.config import config_for
 from campusdesk.extensions import csrf, db, limiter, login_manager, migrate
 from campusdesk.models import User
 from campusdesk.services.ai import DisabledAIProvider, GeminiProvider
-from campusdesk.services.attachments import AttachmentRegistry
 from campusdesk.routes import bp
 from campusdesk.auth import auth_bp
 from campusdesk.conversations import conversations_bp
@@ -52,14 +51,24 @@ def create_app(config_name: str | None = None, test_config: dict | None = None) 
     app.config["PROJECT_ROOT"] = PROJECT_ROOT
     app.config["FAQ_PATH"] = PROJECT_ROOT / "data" / "faq.json"
     app.config["STATIC_DIR"] = PROJECT_ROOT / "static"
+    configured_storage = app.config.get("DOCUMENT_STORAGE_PATH")
+    storage_path = Path(configured_storage) if configured_storage else Path(app.instance_path) / "private_documents"
+    if not storage_path.is_absolute():
+        storage_path = PROJECT_ROOT / storage_path
+    app.config["DOCUMENT_STORAGE_PATH"] = storage_path.resolve()
     if test_config:
         app.config.update(test_config)
+        configured_storage = app.config.get("DOCUMENT_STORAGE_PATH")
+        storage_path = Path(configured_storage) if configured_storage else Path(app.instance_path) / "private_documents"
+        if not storage_path.is_absolute():
+            storage_path = PROJECT_ROOT / storage_path
+        app.config["DOCUMENT_STORAGE_PATH"] = storage_path.resolve()
+    Path(app.config["DOCUMENT_STORAGE_PATH"]).mkdir(parents=True, exist_ok=True, mode=0o700)
     selected.validate(app.config)
 
     logging.basicConfig(level=app.config["LOG_LEVEL"], format="%(asctime)s %(levelname)s %(name)s %(message)s")
     app.logger.setLevel(app.config["LOG_LEVEL"])
 
-    app.extensions["attachments"] = AttachmentRegistry()
     db.init_app(app)
     with app.app_context():
         engine = db.engine

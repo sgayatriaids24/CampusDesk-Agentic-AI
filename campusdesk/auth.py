@@ -16,6 +16,12 @@ auth_bp = Blueprint("auth", __name__)
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
+@auth_bp.after_request
+def disable_private_response_caching(response):
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 @auth_bp.route("/auth/register", methods=["GET", "POST"])
 @limiter.limit("5 per minute")
 def register():
@@ -69,9 +75,9 @@ def login():
 @auth_bp.post("/auth/logout")
 def logout():
     if current_user.is_authenticated:
-        from flask import current_app
+        from campusdesk.services.private_storage import clear_pending_image
 
-        current_app.extensions["attachments"].clear(str(current_user.get_id()))
+        clear_pending_image()
     logout_user()
     session.clear()
     return redirect(url_for("auth.login"))
