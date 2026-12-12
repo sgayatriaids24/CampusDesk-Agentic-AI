@@ -35,7 +35,7 @@ Run the no-live-provider test suite:
 python tests/test_core_logic.py
 ```
 
-GitHub Actions runs the same tests on pushes and pull requests. The AI provider is mocked in tests; no real Gemini credentials are needed.
+GitHub Actions runs the same tests on pushes and pull requests. The AI provider is mocked in tests; no real Gemini credentials are needed. The Stage 1 run passed dependency installation and the test suite. A live Gemini request still requires a user-provided key and has not been run.
 
 ## Included capabilities
 
