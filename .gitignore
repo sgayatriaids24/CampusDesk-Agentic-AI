@@ -1,0 +1,38 @@
+# Environment and local data
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Application data and uploads
+instance/
+storage/
+uploads/
+*.sqlite
+*.sqlite3
+*.db
+*.pdf
+*.docx
+*.png.tmp
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Codex task workspace (local source archive and scratch files)
+/work/
+/outputs/
